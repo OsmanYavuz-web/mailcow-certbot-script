@@ -8,6 +8,8 @@ Mailcow sunucusu için Let's Encrypt SSL sertifikasını Cloudflare DNS-01 chall
 - ✅ Sertifikayı Mailcow'a otomatik kopyalama
 - ✅ Mailcow servislerini otomatik yeniden başlatma
 - ✅ Sertifika kodlarını e-posta ile gönderme (CloudPanel için hazır format)
+- ✅ E-posta hatasında sertifikayı terminale basma ve `ssl_backups/` altına tarihli klasöre yedekleme
+- ✅ Süresi dolmamış sertifikaları zorla yenileme desteği (`--force`)
 - ✅ Environment variable desteği (.env dosyası)
 
 ## Gereksinimler
@@ -63,6 +65,7 @@ nano .env
 - `SMTP_USER`: SMTP kullanıcı adı (dış SMTP için gerekli, gönderen adres olarak kullanılır)
 - `SMTP_PASSWORD`: SMTP şifresi (dış SMTP için gerekli)
 - `SMTP_USE_TLS`: TLS kullan (varsayılan: `false`, port 587 için `true` yapın)
+- `FORCE_RENEWAL`: Süresi dolmamış sertifikayı zorla yenile (varsayılan: `false`)
 
 **Not:** `SMTP_USER` ayarlandığında gönderen adres (`FROM`) olarak kullanılır. Ayarlanmazsa `TO_EMAIL` kullanılır.
 
@@ -74,15 +77,27 @@ chmod +x mailcow-certbot-script.py
 
 ## Kullanım
 
-### Manuel Çalıştırma
+### Normal Çalıştırma
+
+Sadece süresi dolmak üzere olan sertifikayı yeniler:
 
 ```bash
 python3 mailcow-certbot-script.py
 ```
 
+### Zorla Yenileme (--force)
+
+Sertifika süresi henüz dolmamış olsa bile yeniden oluşturmak için:
+
+```bash
+python3 mailcow-certbot-script.py --force
+```
+
+*(veya `.env` dosyasında `FORCE_RENEWAL=true` yapabilirsiniz)*
+
 ### Otomatik Çalıştırma (Cron)
 
-Script `--keep-until-expiring` parametresi kullandığı için gereksiz yenileme yapmaz. Aşağıdaki seçeneklerden birini kullan:
+Script varsayılan olarak `--keep-until-expiring` parametresi kullandığı için gereksiz yenileme yapmaz. Aşağıdaki seçeneklerden birini kullan:
 
 **Önerilen: Her gün gece kontrol** (En güvenli)
 
@@ -113,6 +128,7 @@ crontab -e
 5. Sertifikayı Mailcow dizinine kopyalar
 6. Mailcow servislerini yeniden başlatır
 7. Sertifika kodlarını e-posta ile gönderir
+8. E-posta gönderilemezse sertifika bilgilerini terminale basar ve `ssl_backups/` altında tarihli bir klasöre kopyalar
 
 ## Sorun Giderme
 
@@ -126,11 +142,13 @@ Cloudflare API token'ının doğru olduğundan ve "Edit Zone DNS" yetkisine sahi
 
 ### "Certificate not yet due for renewal"
 
-Bu normal bir mesajdır. Sertifika süresi henüz dolmamışsa işlem yapılmaz.
+Bu normal bir mesajdır. Sertifika süresi henüz dolmamışsa işlem yapılmaz. Yenilemeye zorlamak için `--force` parametresini kullanın.
 
 ### "Recipient address rejected" veya E-posta Gönderme Hatası
 
-Mailcow'un yerel SMTP sunucusu kullanıyorsanız, `TO_EMAIL` adresinin Mailcow'da kayıtlı olması gerekir. Dış SMTP kullanmak için `.env` dosyasına şunları ekleyin:
+Mailcow'un yerel SMTP sunucusu kullanıyorsanız, `TO_EMAIL` adresinin Mailcow'da kayıtlı olması gerekir. E-posta gitmese bile sertifikalar ekrana basılır ve `ssl_backups/<tarih>/` altına yedeklenir.
+
+Dış SMTP kullanmak için `.env` dosyasına şunları ekleyin:
 
 ```bash
 SMTP_SERVER=smtp.gmail.com
@@ -147,6 +165,4 @@ SMTP_USE_TLS=true
 ## Notlar
 
 - Sertifikalar 90 gün geçerlidir
-- Script sadece süresi dolmak üzere olan sertifikaları yeniler
-- Cloudflare'de mail domain için A kaydı "DNS Only" (Gri Bulut) modunda olmalıdır
-- Mailcow'da `SKIP_LETS_ENCRYPT=y` ayarı yapılmalıdır
+- Normal modda script sadece süresi dolmak üzere olan sertifikaları yeniler

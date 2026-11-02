@@ -1,6 +1,8 @@
 import os
+import sys
 import subprocess
 import smtplib
+import shutil
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime
@@ -68,7 +70,35 @@ def split_fullchain(fullchain_path):
             
     return cert_body, chain_body
 
-def send_email_report(subject, body):
+def save_backup_and_print(subject, body, cert_dir=None):
+    """Mail hatasında sertifikayı ekrana basar ve tarihli klasöre kaydeder."""
+    print("\n" + "=" * 60)
+    print("E-POSTA GÖNDERİLEMEDİ! İÇERİK EKRANA YAZDIRILIYOR:")
+    print("=" * 60)
+    print(body)
+    print("=" * 60 + "\n")
+
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    backup_path = os.path.join(script_dir, "ssl_backups", timestamp)
+    
+    try:
+        os.makedirs(backup_path, exist_ok=True)
+        report_file = os.path.join(backup_path, "sertifika_raporu.txt")
+        with open(report_file, "w", encoding="utf-8") as f:
+            f.write(f"Konu: {subject}\nTarih: {datetime.now()}\n\n{body}\n")
+        
+        # Sertifika dosyaları varsa klasöre kopyala
+        if cert_dir and os.path.exists(cert_dir):
+            for file_name in os.listdir(cert_dir):
+                src_file = os.path.join(cert_dir, file_name)
+                if os.path.isfile(src_file):
+                    shutil.copy2(src_file, backup_path)
+        
+        print(f"Yedek klasörü oluşturuldu ve kaydedildi: {backup_path}")
+    except Exception as e:
+        print(f"Yedek klasörü oluşturma hatası: {e}")
+
+def send_email_report(subject, body, cert_dir=None):
     """Sonucu e-posta atar."""
     # Gönderen adres: SMTP_USER varsa onu kullan, yoksa TO_EMAIL kullan
     from_email = SMTP_USER if SMTP_USER else TO_EMAIL
@@ -114,6 +144,7 @@ def send_email_report(subject, body):
         if SMTP_SERVER == "127.0.0.1" or SMTP_SERVER == "localhost":
             error_msg += "\n\nNOT: Yerel SMTP kullanıyorsunuz. Dış SMTP kullanmak için .env dosyasına SMTP_SERVER, SMTP_PORT, SMTP_USER, SMTP_PASSWORD ekleyin."
         print(error_msg)
+        save_backup_and_print(subject, body, cert_dir)
 
 def validate_env():
     """Zorunlu environment variable'ları kontrol eder."""
@@ -138,6 +169,10 @@ def validate_env():
 
 def main():
     print(f"--- {datetime.now()} SSL Yenileme Başlıyor ---")
+    
+    force_renewal = "--force" in sys.argv or os.environ.get("FORCE_RENEWAL", "false").lower() == "true"
+    if force_renewal:
+        print("Zorla yenileme modu (--force) aktif.")
     
     # Environment variable kontrolü
     is_valid, error_msg = validate_env()
@@ -170,6 +205,7 @@ def main():
         os.chmod(tmp_credentials_path, 0o600)
         
         # 1. Certbot ile Sertifikayı Al (DNS Challenge)
+        renewal_flag = "--force-renewal" if force_renewal else "--keep-until-expiring"
         certbot_cmd = (
             f"certbot certonly --dns-cloudflare "
             f"--dns-cloudflare-credentials {tmp_credentials_path} "
@@ -178,7 +214,7 @@ def main():
             f"--config-dir {certbot_config_dir} "
             f"--work-dir {certbot_work_dir} "
             f"--logs-dir {certbot_logs_dir} "
-            f"--keep-until-expiring" 
+            f"{renewal_flag}" 
         )
         
         success, output = run_command(certbot_cmd)
@@ -192,7 +228,7 @@ def main():
         send_email_report(f"HATA: {DOMAIN} SSL Yenilenemedi", f"Log:\n{output}")
         return
 
-    if "Certificate not yet due for renewal" in output:
+    if not force_renewal and "Certificate not yet due for renewal" in output:
         print("Sertifika süresi henüz dolmamış, işlem yapılmadı.")
         return
 
@@ -270,7 +306,7 @@ Manuel yükleme yapman için gerekli kodlar aşağıdadır:
 -------------------------------------------------------
 İşlem Tarihi: {datetime.now()}
 """
-        send_email_report(f"BAŞARILI: {DOMAIN} SSL Kodları", email_body)
+        send_email_report(f"BAŞARILI: {DOMAIN} SSL Kodları", email_body, cert_dir=le_path)
 
     except Exception as e:
         print(f"Dosya kopyalama veya mail hatası: {e}")
