@@ -3,6 +3,7 @@ import sys
 import subprocess
 import smtplib
 import shutil
+import time
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime
@@ -273,6 +274,8 @@ def main():
         if not restart_success:
             raise Exception(f"Mailcow servisleri yeniden başlatılamadı: {restart_output}")
         print("Mailcow servisleri yeniden başlatıldı.")
+        print("Servislerin hazır olması için 10 saniye bekleniyor...")
+        time.sleep(10)
 
         # 4. Dosya İçeriklerini Oku ve Hazırla
         with open(f"{le_path}/privkey.pem", 'r') as f:
